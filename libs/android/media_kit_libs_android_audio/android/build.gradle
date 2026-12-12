@@ -56,23 +56,32 @@ task downloadDependencies(type: Exec)  {
         }
         outputDir.mkdirs()
 
-        // Download all *.jar dependencies & verify their MD5 checksums.
+        // Download all *.jar dependencies & verify their SHA-256 checksums.
+        // Sources: https://github.com/alexmercerind/libmpv-build/releases
+        def libmpvVersion = "v0.0.6"
+        // Standalone Android helper libraries.
+        // Sources: https://github.com/media-kit/media-kit-android-helper/releases/tag/v1.0.0
+        def androidHelperVersion = "v1.0.0"
         def filesToDownload = [
-            ["url": "https://github.com/media-kit/libmpv-android-audio-build/releases/download/v1.1.9/default-arm64-v8a.jar", "md5": "3057a0552b6338689fd563da4d8e2d68", "destination": file("$buildDir/v1.1.9/default-arm64-v8a.jar")],
-            ["url": "https://github.com/media-kit/libmpv-android-audio-build/releases/download/v1.1.9/default-armeabi-v7a.jar", "md5": "2fc445bfad52a289e1b01b8bcef3f8e0", "destination": file("$buildDir/v1.1.9/default-armeabi-v7a.jar")],
-            ["url": "https://github.com/media-kit/libmpv-android-audio-build/releases/download/v1.1.9/default-x86_64.jar", "md5": "b7d865cb47b70392296fe20f1a7cda68", "destination": file("$buildDir/v1.1.9/default-x86_64.jar")],
-            ["url": "https://github.com/media-kit/libmpv-android-audio-build/releases/download/v1.1.9/default-x86.jar", "md5": "6e8ff1aabe247021b47fc81ae3baf889", "destination": file("$buildDir/v1.1.9/default-x86.jar")]
+            ["url": "https://github.com/alexmercerind/libmpv-build/releases/download/${libmpvVersion}/libmpv_android_arm64-v8a_audio.jar", "sha256": "9be284d4eb4482e7e5b563e3be19db4b6bc1727bfeda61abc7afbd635648f447", "destination": file("$buildDir/${libmpvVersion}/libmpv_android_arm64-v8a_audio.jar")],
+            ["url": "https://github.com/alexmercerind/libmpv-build/releases/download/${libmpvVersion}/libmpv_android_armeabi-v7a_audio.jar", "sha256": "72d80616e65acb01052e7fee80a6892896039b02218012ce554d328f6f0a6d29", "destination": file("$buildDir/${libmpvVersion}/libmpv_android_armeabi-v7a_audio.jar")],
+            ["url": "https://github.com/alexmercerind/libmpv-build/releases/download/${libmpvVersion}/libmpv_android_x86_64_audio.jar", "sha256": "6978be330f92ceed2eb81add711401bf70c1346a7257015dd12bccfae1d48b54", "destination": file("$buildDir/${libmpvVersion}/libmpv_android_x86_64_audio.jar")],
+            ["url": "https://github.com/alexmercerind/libmpv-build/releases/download/${libmpvVersion}/libmpv_android_x86_audio.jar", "sha256": "22f228a94aeb949c1ae465d27b8554f405c41fd583b3dccf23acc41fbd1207d0", "destination": file("$buildDir/${libmpvVersion}/libmpv_android_x86_audio.jar")],
+            ["url": "https://github.com/media-kit/media-kit-android-helper/releases/download/${androidHelperVersion}/mediakitandroidhelper_android_arm64-v8a.jar", "sha256": "ecb6eeda1f6310b7f1a6ea593637e33b6458073b4847f31c834d1a89e312a560", "destination": file("$buildDir/${androidHelperVersion}/mediakitandroidhelper_android_arm64-v8a.jar")],
+            ["url": "https://github.com/media-kit/media-kit-android-helper/releases/download/${androidHelperVersion}/mediakitandroidhelper_android_armeabi-v7a.jar", "sha256": "32b5efdb5134f8b4cb142e1986c13b216db842dc60d3ecbb94c3978810c7a337", "destination": file("$buildDir/${androidHelperVersion}/mediakitandroidhelper_android_armeabi-v7a.jar")],
+            ["url": "https://github.com/media-kit/media-kit-android-helper/releases/download/${androidHelperVersion}/mediakitandroidhelper_android_x86_64.jar", "sha256": "d758afbb769491e5e13e2e3f5447c613ee400c576327d0c94b02d15100dc8fb1", "destination": file("$buildDir/${androidHelperVersion}/mediakitandroidhelper_android_x86_64.jar")],
+            ["url": "https://github.com/media-kit/media-kit-android-helper/releases/download/${androidHelperVersion}/mediakitandroidhelper_android_x86.jar", "sha256": "34051b3accc4e3766f699f762f77f928df0270cfc44c17c7ab8c118768da0afc", "destination": file("$buildDir/${androidHelperVersion}/mediakitandroidhelper_android_x86.jar")]
         ]
 
         filesToDownload.each { fileInfo ->
             def destFile = fileInfo.destination
 
             if (destFile.exists()) {
-                def calculatedMD5 = MessageDigest.getInstance("MD5").digest(Files.readAllBytes(destFile.toPath())).encodeHex().toString()
+                def calculatedSHA256 = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(destFile.toPath())).encodeHex().toString()
 
-                if (calculatedMD5 != fileInfo.md5) {
+                if (calculatedSHA256 != fileInfo.sha256) {
                     destFile.delete()
-                    println "MD5 mismatch. File deleted: ${destFile}"
+                    println "SHA-256 mismatch. File deleted: ${destFile}"
                 }
 
             }
@@ -83,9 +92,9 @@ task downloadDependencies(type: Exec)  {
                 destFile.withOutputStream { os ->
                     os << new URL(fileInfo.url).openStream()
                 }
-                def calculatedMD5 = MessageDigest.getInstance("MD5").digest(Files.readAllBytes(destFile.toPath())).encodeHex().toString()
-                if (calculatedMD5 != fileInfo.md5) {
-                    throw new GradleException("MD5 verification failed for ${destFile}")
+                def calculatedSHA256 = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(destFile.toPath())).encodeHex().toString()
+                if (calculatedSHA256 != fileInfo.sha256) {
+                    throw new GradleException("SHA-256 verification failed for ${destFile}")
                 }
                
             }

@@ -1,8 +1,18 @@
 name: GitHub Actions
 
 on:
-  - push
-  - pull_request
+  push: {}
+  pull_request: {}
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: 'dart test --plain-name filter (empty runs the full suite)'
+        required: false
+        default: ''
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   media_kit-tests-windows:
@@ -15,6 +25,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: "true"
+      - name: Install unzip
+        run: choco install unzip -y
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
@@ -22,13 +34,13 @@ jobs:
 
       - name: Setup libmpv for Windows
         run: |
-          curl -LO https://github.com/media-kit/libmpv-win32-video-build/releases/download/2023-08-11/mpv-dev-x86_64-20230811-git-140ec21.7z
-          cmake -E md5sum mpv-dev-x86_64-20230811-git-140ec21.7z | find /i "c7d1d766a6404d58a876aca403e0f53a" > nul || exit 1
-          cmake -E tar x mpv-dev-x86_64-20230811-git-140ec21.7z libmpv-2.dll
+          curl -L -o libmpv_windows_x64_audio.zip https://github.com/alexmercerind/libmpv-build/releases/download/v0.0.6/libmpv_windows_x64_audio.zip
+          python -c "import hashlib,sys; h=hashlib.sha256(open('libmpv_windows_x64_audio.zip','rb').read()).hexdigest(); print(h); sys.exit(0 if h=='49128800acc309d5f63e561f2589cd282ec243d18d1f7eb5a13281de93fe6d16' else 1)"
+          cmake -E tar xf libmpv_windows_x64_audio.zip libmpv-2.dll
         shell: cmd
 
       - run: dart pub get
-      - run: dart test
+      - run: dart test ${{ inputs.test-filter != '' && format('--plain-name "{0}"', inputs.test-filter) || '' }}
 
   media_kit-tests-linux:
     name: package:media_kit tests (Linux)
@@ -43,19 +55,24 @@ jobs:
       - run: sudo apt-get update
       - run: >
           sudo apt-get install clang cmake ninja-build pkg-config libgtk-3-dev
-          mpv libmpv-dev dpkg-dev p7zip-full p7zip-rar
+          dpkg-dev p7zip-full libasound2t64 libpulse0
+      - name: Setup prebuilt libmpv (audio)
+        run: |
+          curl -sL -o libmpv_linux_x86_64_audio.zip https://github.com/alexmercerind/libmpv-build/releases/download/v0.0.6/libmpv_linux_x86_64_audio.zip
+          echo "2897d67739c4fcc213d7ca34d3d7d1e78185889161008175b2436758f3d7164f  libmpv_linux_x86_64_audio.zip" | sha256sum -c -
+          mkdir -p mpv-native && unzip -q -o libmpv_linux_x86_64_audio.zip -d mpv-native
+          echo "LIBMPV_LIBRARY_PATH=$PWD/mpv-native/lib/libmpv.so" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$PWD/mpv-native/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
           cache: true
       - run: dart pub get
-      - run: dart test
+      - run: dart test ${{ inputs.test-filter != '' && format('--plain-name "{0}"', inputs.test-filter) || '' }}
 
   media_kit-tests-macos:
     name: package:media_kit tests (macOS)
     runs-on: macos-latest
-    env:
-      LIBMPV_LIBRARY_PATH: ${{ format('{0}/{1}', github.workspace, 'media_kit/test/ci/macos/libs/libmpv.dylib') }}
     defaults:
       run:
         working-directory: media_kit
@@ -63,13 +80,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: "true"
-      - run: sh test/ci/macos/scripts/setup_dylibs.sh
+      - name: Setup prebuilt libmpv (audio)
+        run: |
+          mkdir -p test/ci/macos/libs
+          curl -sL -o test/ci/macos/libs/libmpv_macos_universal_audio.zip https://github.com/alexmercerind/libmpv-build/releases/download/v0.0.6/libmpv_macos_universal_audio.zip
+          echo "3323691aeedf9035bdbdeeade70d805035540641f6dd9008e609b90dbd37c03f  test/ci/macos/libs/libmpv_macos_universal_audio.zip" | shasum -a 256 -c -
+          ditto -x -k test/ci/macos/libs/libmpv_macos_universal_audio.zip test/ci/macos/libs/
+          echo "LIBMPV_LIBRARY_PATH=$PWD/test/ci/macos/libs/Mpv.xcframework/macos-arm64_x86_64/Mpv.framework/Mpv" >> "$GITHUB_ENV"
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
           cache: true
       - run: dart pub get
-      - run: dart test
+      - run: dart test ${{ inputs.test-filter != '' && format('--plain-name "{0}"', inputs.test-filter) || '' }}
 
   media_kit-tests-web:
     name: package:media_kit tests (Web)
@@ -84,14 +107,14 @@ jobs:
       - run: sudo apt-get update
       - run: >
           sudo apt-get install clang cmake ninja-build pkg-config libgtk-3-dev
-          mpv libmpv-dev dpkg-dev p7zip-full p7zip-rar
+          mpv libmpv-dev dpkg-dev p7zip-full
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
           cache: true
       - run: rm -r test/src/player/native
       - run: dart pub get
-      - run: dart test --platform chrome
+      - run: dart test --platform chrome ${{ inputs.test-filter != '' && format('--plain-name "{0}"', inputs.test-filter) || '' }}
 
   windows:
     name: Windows
@@ -103,6 +126,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: "true"
+      - name: Install unzip
+        run: choco install unzip -y
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
@@ -138,7 +163,7 @@ jobs:
       - run: sudo apt-get update
       - run: >
           sudo apt-get install clang cmake ninja-build pkg-config libgtk-3-dev
-          mpv libmpv-dev dpkg-dev p7zip-full p7zip-rar
+          mpv libmpv-dev dpkg-dev p7zip-full
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
@@ -305,6 +330,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: "true"
+      - name: Install unzip
+        run: choco install unzip -y
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
@@ -330,7 +357,7 @@ jobs:
       - run: sudo apt-get update
       - run: >
           sudo apt-get install clang cmake ninja-build pkg-config libgtk-3-dev
-          mpv libmpv-dev dpkg-dev p7zip-full p7zip-rar
+          mpv libmpv-dev dpkg-dev p7zip-full
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
@@ -420,6 +447,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: "true"
+      - name: Install unzip
+        run: choco install unzip -y
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
@@ -447,7 +476,7 @@ jobs:
       - run: sudo apt-get update
       - run: >
           sudo apt-get install clang cmake ninja-build pkg-config libgtk-3-dev
-          mpv libmpv-dev dpkg-dev p7zip-full p7zip-rar
+          mpv libmpv-dev dpkg-dev p7zip-full
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
